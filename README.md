@@ -1,26 +1,34 @@
-# Vocabulary MCQ Portal
+# Vocabulary Learning & MCQ Portal
 
-A static, browser-based vocabulary quiz app. It reads an Excel or CSV vocabulary list and generates multiple-choice questions. No backend, account, or database is required.
+## Master Excel format
 
-## Features
-- Upload `.xlsx`, `.xls`, or `.csv` files.
-- Automatically detects `Word`, `Meaning`, `Synonym`, and `Antonym` columns (case-insensitive; also accepts `Vocabulary`, `Term`, `Definition`, and plural synonym/antonym headers).
-- Choose an inclusive Excel row range. Excel row numbers include the header row; for example, rows 2–51 select the first 50 data rows when row 1 is the header.
-- Leave both row fields blank to use all vocabulary entries.
-- Generate Word → Meaning, Word → Synonym, Word → Antonym, and Meaning → Word questions.
-- Four shuffled choices, instant feedback, score, accuracy, and answer review.
-- Data is processed in the browser and is not uploaded to a server.
+Keep the master workbook in the repository root with the exact filename **`vocabulary.xlsx`**. The first worksheet must use these columns in this order:
 
-## Run locally
-Open `index.html` in a modern browser. Excel support uses the SheetJS browser library from jsDelivr, so an internet connection is needed to load that library. CSV parsing is built in.
+| S.No. | Word | Meaning | Synonym | Antonym | Example | Pronunciation | Root word |
+|---|---|---|---|---|---|---|---|
 
-## Publish on GitHub Pages
-1. Create a new GitHub repository (for example, `vocab-mcq-portal`).
-2. Upload `index.html` and `README.md` to the repository root.
-3. Open **Settings → Pages**.
-4. Under **Build and deployment**, choose **Deploy from a branch**.
-5. Select branch `main` and folder `/ (root)`, then save.
-6. Wait for GitHub Pages to publish the site. The URL will be shown in the Pages settings.
+`Word` is required. The other columns are read and displayed in the daily lesson. Header matching is case-insensitive. Extra columns are ignored.
 
-## Expected spreadsheet format
-The first row should contain headers. Minimum required column: `Word`. For all question types, include `Meaning`, `Synonym`, and `Antonym` too. Other columns (S.No., Example, Pronunciation, Root word, etc.) are ignored.
+## Permanent source and updates
+
+1. Add `vocabulary.xlsx` to the same GitHub repository as `index.html`.
+2. The app fetches this file automatically when the page loads.
+3. When you update the vocabulary, replace `vocabulary.xlsx` in GitHub and commit the change.
+4. Refresh the portal to load the updated list.
+
+The separate upload option remains available for temporary practice in the current browser session. It does not change the GitHub master file.
+
+## Daily learning
+
+- Daily lesson selects 20 words from the master list and rotates through the list by date.
+- Each word displays meaning, synonym, antonym, example, pronunciation, and root word.
+- Browser speech synthesis reads the word aloud; the Pronunciation column displays the phonetic guide from Excel.
+- After word 20, the MCQ test uses only those 20 words.
+
+At least 20 vocabulary entries are needed for daily learning. For meaningful four-option questions, populate the relevant meaning, synonym, and antonym fields.
+
+## GitHub Pages
+
+Upload `index.html`, `README.md`, and `vocabulary.xlsx` to the repository root. Then go to **Settings → Pages → Deploy from a branch → main → /(root)**.
+
+The app runs in the browser without a backend. Excel parsing uses SheetJS from jsDelivr, so an internet connection is required.
