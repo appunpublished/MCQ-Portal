@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A simple vocabulary MCQ practice portal powered by your Excel word list." />
+  <title>Vocabulary MCQ Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{--ink:#172033;--muted:#687386;--line:#e3e8f0;--paper:#fff;--bg:#f4f6fa;--brand:#3157c8;--brand-dark:#2444a5;--good:#137a4b;--good-bg:#e9f7ef;--bad:#b42318;--bad-bg:#fff0ee;--soft:#edf1ff;--shadow:0 12px 34px rgba(25,39,70,.08)}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    .wrap{max-width:960px;margin:0 auto;padding:34px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.brand{font-size:20px;font-weight:800;letter-spacing:-.4px}.brand span{color:var(--brand)}.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:6px 10px;border-radius:99px;background:#fff}
+    h1{font-size:clamp(28px,4vw,38px);letter-spacing:-1.2px;line-height:1.12;margin:0 0 10px}.sub{color:var(--muted);margin:0 0 26px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow);margin-bottom:18px}.panel h2{font-size:17px;margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.field{display:flex;flex-direction:column;gap:7px}.field label,.field-title{font-size:13px;font-weight:700;color:#3d485b}.field input,.field select{width:100%;height:44px;border:1px solid #d7deea;border-radius:10px;padding:0 12px;background:#fff;color:var(--ink);font:inherit;outline:none}.field input:focus,.field select:focus{border-color:var(--brand);box-shadow:0 0 0 3px #3157c81a}.hint{font-size:12px;color:var(--muted)}.upload{border:1.5px dashed #b9c5d9;border-radius:13px;padding:20px;background:#fafbfe;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}.upload strong{display:block}.upload p{margin:3px 0 0;color:var(--muted);font-size:13px}.upload input{max-width:245px;font-size:13px}.file-status{font-size:13px;color:var(--good);margin-top:10px;min-height:18px}.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}.check{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:13px;cursor:pointer}.check input{accent-color:var(--brand);width:16px;height:16px}.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}.btn{border:0;border-radius:10px;padding:12px 18px;font:700 14px inherit;cursor:pointer;transition:.15s}.btn.primary{background:var(--brand);color:white}.btn.primary:hover{background:var(--brand-dark)}.btn.secondary{background:#eef1f6;color:#354052}.btn:disabled{opacity:.45;cursor:not-allowed}.notice{font-size:13px;color:var(--muted);margin-top:12px}.error{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px}.hidden{display:none!important}
+    .quiz-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.progress{height:7px;background:#edf0f5;border-radius:99px;overflow:hidden;margin:10px 0 20px}.progress div{height:100%;background:var(--brand);width:0;transition:width .2s}.meta{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.7px}.score-pill{background:var(--soft);color:var(--brand);padding:7px 11px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap}.question{font-size:clamp(21px,3vw,28px);font-weight:750;line-height:1.3;margin:8px 0 22px;overflow-wrap:anywhere}.options{display:grid;gap:10px}.option{width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px 15px;font:inherit;color:var(--ink);cursor:pointer;display:flex;gap:12px;align-items:flex-start}.option:hover:not(:disabled){border-color:#9aaeea;background:#fafbff}.letter{flex:0 0 27px;height:27px;border-radius:8px;background:#f0f2f7;display:grid;place-items:center;font-size:12px;font-weight:800;color:#586276}.option.correct{border-color:#83c8a6;background:var(--good-bg)}.option.correct .letter{background:#c9eed9;color:var(--good)}.option.wrong{border-color:#efaaa4;background:var(--bad-bg)}.option.wrong .letter{background:#ffd9d5;color:var(--bad)}.feedback{border-radius:11px;padding:13px 15px;margin-top:16px;font-size:14px}.feedback.good{background:var(--good-bg);color:#12643f}.feedback.bad{background:var(--bad-bg);color:#9e2119}.quiz-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px}.results{text-align:center}.big-score{font-size:48px;font-weight:850;letter-spacing:-2px;margin:8px 0}.result-stats{display:flex;justify-content:center;gap:25px;flex-wrap:wrap;margin:18px 0 24px}.result-stats strong{display:block;font-size:22px}.result-stats span{font-size:12px;color:var(--muted)}.review{margin-top:20px;text-align:left}.review-item{padding:13px 0;border-top:1px solid var(--line);font-size:13px}.review-item strong{display:block;margin-bottom:4px}.muted{color:var(--muted)}footer{text-align:center;color:#8791a2;font-size:12px;margin-top:24px}
+    @media(max-width:650px){.wrap{padding:22px 14px 40px}.panel{padding:18px}.grid,.types{grid-template-columns:1fr}.top{align-items:flex-start}.tag{font-size:11px}.upload{align-items:flex-start}.quiz-bottom{align-items:stretch;flex-direction:column-reverse}.quiz-bottom .btn{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div class="brand">Vocab<span>MCQ</span></div><div class="tag">Excel-powered practice</div></header>
+    <section id="setupView">
+      <h1>Build your vocabulary.</h1>
+      <p class="sub">Upload your word list, choose a row range, and start practising with MCQs.</p>
+      <section class="panel">
+        <h2>1. Upload vocabulary Excel</h2>
+        <div class="upload">
+          <div><strong>Select your vocabulary file</strong><p>Excel (.xlsx, .xls) or CSV. Your file stays in this browser.</p></div>
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+        </div>
+        <div id="fileStatus" class="file-status"></div>
+        <div class="hint">Expected column names: Word, Meaning, Synonym, Antonym. Header names are matched without case sensitivity.</div>
+      </section>
+      <section class="panel">
+        <h2>2. Choose the question range</h2>
+        <div class="grid">
+          <div class="field"><label for="fromRow">From Excel row number</label><input id="fromRow" type="number" min="2" step="1" placeholder="Any row (default)"/><span class="hint">Excel row number, including the header row.</span></div>
+          <div class="field"><label for="toRow">To Excel row number</label><input id="toRow" type="number" min="2" step="1" placeholder="Last row (default)"/><span class="hint">Inclusive. Leave both blank to use all data rows.</span></div>
+          <div class="field"><label for="questionCount">Number of questions</label><select id="questionCount"><option>10</option><option>15</option><option selected>20</option><option>25</option><option>30</option><option>50</option><option value="all">All available</option></select></div>
+          <div class="field"><label for="direction">Question order</label><select id="direction"><option value="mixed" selected>Mixed (recommended)</option><option value="word">Word-based only</option><option value="meaning">Meaning → Word only</option></select></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>3. Select question types</h2>
+        <div class="types">
+          <label class="check"><input type="checkbox" name="qtype" value="meaning" checked> Word → Meaning</label>
+          <label class="check"><input type="checkbox" name="qtype" value="synonym" checked> Word → Synonym</label>
+          <label class="check"><input type="checkbox" name="qtype" value="antonym" checked> Word → Antonym</label>
+          <label class="check"><input type="checkbox" name="qtype" value="reverse" checked> Meaning → Word</label>
+        </div>
+        <div class="actions"><button id="startBtn" class="btn primary" disabled>Generate MCQ quiz</button><button id="sampleBtn" class="btn secondary">Load sample list</button></div>
+        <div id="error" class="error"></div>
+        <p class="notice">Each question has four options. The quiz shuffles questions and choices automatically. Rows with missing required data are skipped.</p>
+      </section>
+    </section>
+
+    <section id="quizView" class="hidden">
+      <div class="panel">
+        <div class="quiz-head"><div><div class="meta" id="questionMeta">Question 1 of 20</div><div class="muted" id="rowMeta" style="font-size:12px;margin-top:3px"></div></div><div class="score-pill" id="scorePill">Score: 0</div></div>
+        <div class="progress"><div id="progressBar"></div></div>
+        <div class="meta" id="questionType">WORD → MEANING</div>
+        <div class="question" id="questionText"></div>
+        <div class="options" id="options"></div>
+        <div id="feedback" class="feedback hidden" aria-live="polite"></div>
+        <div class="quiz-bottom"><button id="quitBtn" class="btn secondary">Exit quiz</button><button id="nextBtn" class="btn primary" disabled>Next question</button></div>
+      </div>
+    </section>
+
+    <section id="resultView" class="hidden">
+      <div class="panel results">
+        <div class="meta">QUIZ COMPLETED</div><div class="big-score" id="finalScore">0/20</div><div id="resultMessage" class="muted"></div>
+        <div class="result-stats"><div><strong id="correctCount">0</strong><span>Correct</span></div><div><strong id="wrongCount">0</strong><span>Incorrect</span></div><div><strong id="accuracy">0%</strong><span>Accuracy</span></div></div>
+        <div class="actions" style="justify-content:center"><button id="retryBtn" class="btn primary">Start another quiz</button><button id="reviewBtn" class="btn secondary">Review answers</button></div>
+      </div>
+      <div id="reviewPanel" class="panel review hidden"><h2>Answer review</h2><div id="reviewList"></div></div>
+    </section>
+    <footer>Vocabulary MCQ Portal · Runs locally in your browser · No account required</footer>
+  </main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let rows = [], questions = [], current = 0, score = 0, answers = [], fileName = '';
+  const norm = s => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const splitValues = s => String(s ?? '').split(/[;,\n|]+/).map(x => x.trim()).filter(Boolean);
+  const shuffle = arr => { const a=[...arr]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+  const clean = v => String(v ?? '').trim();
+  function mapHeaders(header){
+    const aliases={word:['word','vocabulary','term'],meaning:['meaning','definition','meaningofword'],synonym:['synonym','synonyms'],antonym:['antonym','antonyms']};
+    const result={}; header.forEach((h,i)=>{const key=norm(h);for(const [field,names] of Object.entries(aliases)){if(names.includes(key)&&result[field]===undefined)result[field]=i;}}); return result;
+  }
+  function parseSheet(data){
+    if(!data.length) throw new Error('The selected sheet is empty.');
+    const headerIndex=data.findIndex(r=>Array.isArray(r)&&r.some(c=>['word','vocabulary','term'].includes(norm(c))));
+    if(headerIndex<0) throw new Error('Could not find a Word column. Check that the first row contains column headings.');
+    const header=data[headerIndex], cols=mapHeaders(header);
+    if(cols.word===undefined) throw new Error('A Word column is required.');
+    const parsed=[];
+    for(let i=headerIndex+1;i<data.length;i++){
+      const r=data[i]||[]; const word=clean(r[cols.word]);
+      if(!word) continue;
+      parsed.push({excelRow:i+1,word,meaning:cols.meaning===undefined?'':clean(r[cols.meaning]),synonym:cols.synonym===undefined?'':clean(r[cols.synonym]),antonym:cols.antonym===undefined?'':clean(r[cols.antonym])});
+    }
+    return parsed;
+  }
+  function setRows(data,name){rows=data;fileName=name;$('fileStatus').textContent=`Loaded ${rows.length} vocabulary entries from ${name}.`;$('startBtn').disabled=rows.length===0;$('error').textContent='';}
+  $('fileInput').addEventListener('change', async e=>{
+    const file=e.target.files[0]; if(!file)return;
+    try{
+      const buf=await file.arrayBuffer(); let data;
+      if(file.name.toLowerCase().endsWith('.csv')){const text= new TextDecoder().decode(buf);data=text.split(/\r?\n/).map(line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;});}
+      else {if(!window.XLSX)throw new Error('Excel reader did not load. Check your internet connection and refresh.');const wb=XLSX.read(buf,{type:'array'});const sheet=wb.Sheets[wb.SheetNames[0]];data=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});}
+      setRows(parseSheet(data),file.name);
+    }catch(err){rows=[];$('fileStatus').textContent='';$('startBtn').disabled=true;$('error').textContent=err.message||'Could not read this file.';}
+  });
+  $('sampleBtn').addEventListener('click',()=>setRows([
+    {excelRow:2,word:'Abate',meaning:'To become less intense or widespread',synonym:'Diminish; lessen',antonym:'Increase; intensify'},
+    {excelRow:3,word:'Adept',meaning:'Highly skilled or proficient',synonym:'Proficient; skilled',antonym:'Inept; unskilled'},
+    {excelRow:4,word:'Benevolent',meaning:'Kind and well-meaning',synonym:'Charitable; compassionate',antonym:'Malevolent; cruel'},
+    {excelRow:5,word:'Candid',meaning:'Truthful and straightforward',synonym:'Frank; honest',antonym:'Deceptive; guarded'},
+    {excelRow:6,word:'Diligent',meaning:'Showing care and effort in work',synonym:'Industrious; assiduous',antonym:'Lazy; negligent'},
+    {excelRow:7,word:'Eloquent',meaning:'Fluent or persuasive in speaking or writing',synonym:'Articulate; expressive',antonym:'Inarticulate; halting'},
+    {excelRow:8,word:'Frugal',meaning:'Careful about spending money or resources',synonym:'Thrifty; economical',antonym:'Extravagant; wasteful'},
+    {excelRow:9,word:'Impartial',meaning:'Treating all sides equally and fairly',synonym:'Neutral; unbiased',antonym:'Biased; prejudiced'},
+    {excelRow:10,word:'Lucid',meaning:'Clear and easy to understand',synonym:'Clear; intelligible',antonym:'Confusing; obscure'},
+    {excelRow:11,word:'Prudent',meaning:'Acting with care and good judgement',synonym:'Cautious; judicious',antonym:'Reckless; imprudent'}
+  ],'Sample vocabulary (10 words)'));
+  function buildQuestions(){
+    const from= $('fromRow').value.trim()===''?null:Number($('fromRow').value), to=$('toRow').value.trim()===''?null:Number($('toRow').value);
+    if((from!==null&&(!Number.isInteger(from)||from<2))||(to!==null&&(!Number.isInteger(to)||to<2))){throw new Error('Enter valid Excel row numbers (2 or higher).');}
+    if(from!==null&&to!==null&&to<from)throw new Error('The ending row must be greater than or equal to the starting row.');
+    let pool=rows.filter(r=>(from===null||r.excelRow>=from)&&(to===null||r.excelRow<=to));
+    if(pool.length<4)throw new Error(`Only ${pool.length} rows found in this range. At least 4 entries are needed to create useful MCQs.`);
+    const chosenTypes=[...document.querySelectorAll('input[name="qtype"]:checked')].map(x=>x.value);if(!chosenTypes.length)throw new Error('Select at least one question type.');
+    const direction=$('direction').value;let types=chosenTypes.filter(t=>direction==='mixed'||(direction==='word'&&t!=='reverse')||(direction==='meaning'&&t==='reverse'));
+    if(!types.length)throw new Error('The selected question order conflicts with the question types.');
+    const candidates=[];
+    for(const r of pool){
+      if(types.includes('meaning')&&r.meaning)candidates.push({kind:'meaning',row:r,prompt:r.word,correct:r.meaning,label:'WORD → MEANING'});
+      if(types.includes('synonym')&&r.synonym)candidates.push({kind:'synonym',row:r,prompt:r.word,correct:splitValues(r.synonym)[0]||r.synonym,label:'WORD → SYNONYM'});
+      if(types.includes('antonym')&&r.antonym)candidates.push({kind:'antonym',row:r,prompt:r.word,correct:splitValues(r.antonym)[0]||r.antonym,label:'WORD → ANTONYM'});
+      if(types.includes('reverse')&&r.meaning)candidates.push({kind:'reverse',row:r,prompt:r.meaning,correct:r.word,label:'MEANING → WORD'});
+    }
+    const valid=candidates.filter(q=>q.correct);if(!valid.length)throw new Error('No usable questions found. Check that your selected columns contain data.');
+    const count=$('questionCount').value==='all'?valid.length:Math.min(Number($('questionCount').value),valid.length);
+    return shuffle(valid).slice(0,count).map(q=>{
+      const field=q.kind==='meaning'?'meaning':q.kind==='synonym'?'synonym':q.kind==='antonym'?'antonym':'word';
+      let distractors=pool.filter(r=>r!==q.row).flatMap(r=>field==='synonym'||field==='antonym'?splitValues(r[field]):[r[field]]).filter(v=>v&&v.toLowerCase()!==q.correct.toLowerCase());
+      distractors=[...new Set(distractors)];
+      if(distractors.length<3)throw new Error('Not enough distinct answer choices in this range. Add more vocabulary rows or choose a wider range.');
+      return {...q,options:shuffle([q.correct,...shuffle(distractors).slice(0,3)])};
+    });
+  }
+  function showQuestion(){
+    const q=questions[current];$('questionMeta').textContent=`Question ${current+1} of ${questions.length}`;$('rowMeta').textContent=`Source: Excel row ${q.row.excelRow}`;$('scorePill').textContent=`Score: ${score}`;$('progressBar').style.width=`${current/questions.length*100}%`;$('questionType').textContent=q.label;$('questionText').textContent=q.prompt;$('options').innerHTML='';$('feedback').className='feedback hidden';$('feedback').textContent='';$('nextBtn').disabled=true;$('nextBtn').textContent=current===questions.length-1?'See results':'Next question';
+    q.options.forEach((option,i)=>{const b=document.createElement('button');b.className='option';b.innerHTML=`<span class="letter">${String.fromCharCode(65+i)}</span><span></span>`;b.querySelector('span:last-child').textContent=option;b.addEventListener('click',()=>chooseAnswer(option,b));$('options').appendChild(b);});
+  }
+  function chooseAnswer(choice,button){
+    const q=questions[current],correct=choice===q.correct; if(correct)score++;answers.push({q,choice,correct});
+    [...$('options').children].forEach(b=>{b.disabled=true;const text=b.querySelector('span:last-child').textContent;if(text===q.correct)b.classList.add('correct');else if(b===button)b.classList.add('wrong');});
+    $('scorePill').textContent=`Score: ${score}`;$('feedback').className=`feedback ${correct?'good':'bad'}`;$('feedback').textContent=correct?'Correct.':`Incorrect. Correct answer: ${q.correct}`;$('nextBtn').disabled=false;
+  }
+  function showResults(){ $('quizView').classList.add('hidden');$('resultView').classList.remove('hidden');$('finalScore').textContent=`${score}/${questions.length}`;const pct=Math.round(score/questions.length*100);$('accuracy').textContent=`${pct}%`;$('correctCount').textContent=score;$('wrongCount').textContent=questions.length-score;$('resultMessage').textContent=pct>=80?'Strong performance. Keep revising the missed words.':pct>=60?'Good attempt. Review the incorrect answers and practise again.':'Review the answers carefully and repeat the quiz.';$('reviewPanel').classList.add('hidden');$('reviewList').innerHTML='';answers.forEach((a,i)=>{const d=document.createElement('div');d.className='review-item';const title=document.createElement('strong');title.textContent=`${i+1}. ${a.q.prompt}`;const detail=document.createElement('div');detail.textContent=`Your answer: ${a.choice} · ${a.correct?'Correct':'Incorrect'} · Correct answer: ${a.q.correct}`;detail.className=a.correct?'':'muted';d.append(title,detail);$('reviewList').appendChild(d);});}
+  $('startBtn').addEventListener('click',()=>{try{questions=buildQuestions();current=0;score=0;answers=[];$('setupView').classList.add('hidden');$('resultView').classList.add('hidden');$('quizView').classList.remove('hidden');showQuestion();}catch(e){$('error').textContent=e.message;}});
+  $('nextBtn').addEventListener('click',()=>{if(current<questions.length-1){current++;showQuestion();}else showResults();});
+  $('quitBtn').addEventListener('click',()=>{if(confirm('Exit this quiz? Your current score will be discarded.')){$('quizView').classList.add('hidden');$('setupView').classList.remove('hidden');}});
+  $('retryBtn').addEventListener('click',()=>{$('resultView').classList.add('hidden');$('setupView').classList.remove('hidden');});
+  $('reviewBtn').addEventListener('click',()=>{$('reviewPanel').classList.toggle('hidden');$('reviewBtn').textContent=$('reviewPanel').classList.contains('hidden')?'Review answers':'Hide review';});
+})();
+</script>
+</body>
+</html>
