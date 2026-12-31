@@ -15,7 +15,7 @@
 <iframe name="sgPostFrame" id="sgPostFrame" hidden></iframe>
 </main><script>
 (()=>{'use strict';
-const DEFAULT_ENDPOINT='PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+const DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbzmCLqMQha8Zxe3o1rwSj6sWX8aXg2xlWyuDoXwf7isNijYKw50Eplnbc36gjc2gGnR/exec';
 const $=id=>document.getElementById(id);let endpoint='',files=[],data={},active='',mode='learn',quiz=null,learnAt=0,cloudSession={version:1,datasets:{}};let saveTimer=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(t){$('status').textContent=t}
