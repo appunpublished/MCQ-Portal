@@ -1,34 +1,42 @@
-# Vocabulary Learning & MCQ Portal
+# StudyGrid — Google Drive Folder Edition
 
-## Master Excel format
+## What this build does
+- Reads Excel workbooks from one predefined Google Drive folder.
+- Automatically discovers `.xlsx`, `.xls`, and `.csv` files.
+- Shows each workbook as a separate dataset tab.
+- Provides learning, configurable columns/session size, basic MCQs, cell editing, row addition/deletion, Excel export.
+- Saves edited workbooks only when **Save to Google Drive** is clicked.
+- Does not use Google Picker, a Google Cloud API key, or an OAuth Client ID in the website.
 
-Keep the master workbook in the repository root with the exact filename **`vocabulary.xlsx`**. The first worksheet must use these columns in this order:
+## One-time owner setup
+1. Create a Google Drive folder for StudyGrid datasets.
+2. Copy the folder ID from its URL (`https://drive.google.com/drive/folders/FOLDER_ID`).
+3. Open [Google Apps Script](https://script.google.com/) and create a project.
+4. Paste `Code.gs` into the Apps Script editor.
+5. Set `CONFIG.FOLDER_ID` and `CONFIG.OWNER_EMAIL` at the top of `Code.gs`.
+6. In Apps Script **Services**, add the **Drive API** advanced service (v3).
+7. In Project Settings, set the script timezone if desired.
+8. Deploy → New deployment → Web app:
+   - Execute as: **Me**
+   - Who has access: **Only myself**
+9. Authorize the requested Drive and Sheets permissions.
+10. Copy the Web App URL ending in `/exec`.
+11. Open StudyGrid, paste the URL, and click **Connect folder**.
 
-| S.No. | Word | Meaning | Synonym | Antonym | Example | Pronunciation | Root word |
-|---|---|---|---|---|---|---|---|
+## Important owner-access note
+This deployment is intended for a single owner using the same Google account in the browser. Apps Script is configured to execute as the owner and the deployment is restricted to that owner. If Google returns a sign-in or access page instead of JSONP, confirm that the browser is signed into the same Google account and redeploy with **Only myself**.
 
-`Word` is required. The other columns are read and displayed in the daily lesson. Header matching is case-insensitive. Extra columns are ignored.
+## Saving behaviour
+- Editing is local in the current browser session.
+- Clicking **Save to Google Drive** sends the edited table to Apps Script.
+- Apps Script creates a temporary Google Sheet, exports it as XLSX, and updates the original Drive file.
+- The original file ID and folder location are retained.
+- Keep a backup of important workbooks before the first test. The update replaces the original workbook contents with a single worksheet named from the data grid; other worksheets and advanced Excel formatting/formulas are not preserved by this V1 bridge.
 
-## Permanent source and updates
+## Uploads
+New uploads are converted to a single-sheet Excel workbook and placed in the configured folder. The current V1 UI supports upload from the browser. If cross-origin Apps Script form posting is blocked by browser or deployment policy, use Drive directly to add the workbook and click **Refresh folder**.
 
-1. Add `vocabulary.xlsx` to the same GitHub repository as `index.html`.
-2. The app fetches this file automatically when the page loads.
-3. When you update the vocabulary, replace `vocabulary.xlsx` in GitHub and commit the change.
-4. Refresh the portal to load the updated list.
-
-The separate upload option remains available for temporary practice in the current browser session. It does not change the GitHub master file.
-
-## Daily learning
-
-- Daily lesson selects 20 words from the master list and rotates through the list by date.
-- Each word displays meaning, synonym, antonym, example, pronunciation, and root word.
-- Browser speech synthesis reads the word aloud; the Pronunciation column displays the phonetic guide from Excel.
-- After word 20, the MCQ test uses only those 20 words.
-
-At least 20 vocabulary entries are needed for daily learning. For meaningful four-option questions, populate the relevant meaning, synonym, and antonym fields.
-
-## GitHub Pages
-
-Upload `index.html`, `README.md`, and `vocabulary.xlsx` to the repository root. Then go to **Settings → Pages → Deploy from a branch → main → /(root)**.
-
-The app runs in the browser without a backend. Excel parsing uses SheetJS from jsDelivr, so an internet connection is required.
+## Files
+- `index.html` — GitHub Pages frontend
+- `Code.gs` — Google Apps Script folder bridge
+- `README.md` — setup and limitations
