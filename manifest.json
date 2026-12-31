@@ -1,0 +1,12 @@
+{
+  "revision": "2026-12-31-1",
+  "datasets": [
+    {
+      "id": "vocabulary-main",
+      "name": "Vocabulary",
+      "type": "xlsx",
+      "path": "vocabulary.xlsx",
+      "description": "Existing vocabulary workbook"
+    }
+  ]
+}
