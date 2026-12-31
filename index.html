@@ -8,11 +8,7 @@
 :root{font-family:Inter,system-ui,Arial;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1100px;margin:auto;padding:22px 14px 50px}.top,.bar,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.brand{font-weight:900;font-size:22px}.brand span{color:#3157c8}.pill,.tab{border:1px solid #dfe5ee;background:white;border-radius:10px;padding:8px 12px}.panel{background:white;border:1px solid #e1e6ef;border-radius:15px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #1720330b}.muted,.hint{color:#687386;font-size:13px}.btn{border:0;border-radius:9px;padding:10px 14px;font-weight:750;cursor:pointer;background:#eaf0ff;color:#2949a9}.primary{background:#3157c8;color:white}.danger{background:#fff0ee;color:#a52b22}.tabs{display:flex;gap:8px;overflow:auto;padding:5px 0 12px}.tab{white-space:nowrap;cursor:pointer;font-weight:700}.tab.active{background:#3157c8;color:white}.field{display:grid;gap:6px;margin:10px 0}.field input,.field select{height:40px;padding:8px;border:1px solid #d7deea;border-radius:8px;width:100%}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tablewrap{overflow:auto;max-height:55vh;border:1px solid #e1e6ef;border-radius:10px}table{border-collapse:collapse;width:100%;min-width:600px;font-size:12px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{position:sticky;top:0;background:#f6f8fb}td[contenteditable]{background:#fffdf0}.card{border:1px solid #e1e6ef;border-radius:12px;padding:14px;margin:10px 0}.question{font-size:23px;font-weight:800;margin:15px 0}.option{display:block;width:100%;text-align:left;background:white;border:1px solid #dfe5ee;border-radius:9px;padding:12px;margin:8px 0;cursor:pointer}.good{background:#e8f7ef}.bad{background:#fff0ee}.error{color:#b42318}.success{color:#137a4b}@media(max-width:650px){.grid{grid-template-columns:1fr}.panel{padding:14px}}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand">Study<span>Grid</span></div><div class="pill" id="status">Connecting to StudyGrid…</div></header>
-<section id="connect" class="panel"><h1>Connect your study folder</h1><p class="muted">Paste the Apps Script Web App URL. The folder ID and owner permissions are configured in Apps Script, not here.</p>
-<div class="field"><label>Apps Script Web App URL</label><input id="endpoint" placeholder="https://script.google.com/macros/s/.../exec"></div>
-<div class="actions"><button class="btn primary" id="connectBtn">Connect folder</button></div><p id="connectMsg" class="hint"></p>
-</section>
-<section id="workspace" hidden><div class="bar"><div><h1>Learning workspace</h1><p class="muted">GitHub study library + your private Google Drive workspace.</p></div><div class="actions"><button class="btn" id="refresh">Check for updates</button><button class="btn" id="upload">＋ Add Excel</button><button class="btn" id="docHelp">＋ Add Word / PDF</button></div></div>
+<section id="workspace"><div class="bar"><div><h1>Learning workspace</h1><p class="muted">GitHub study library + your private Google Drive workspace.</p><p class="hint" id="driveStatus" aria-live="polite">Google Drive: waiting for background sync</p></div><div class="actions"><button class="btn" id="refresh">Refresh GitHub</button><button class="btn" id="syncDrive">Sync Drive now</button><button class="btn" id="upload">＋ Add Excel</button><button class="btn" id="docHelp">＋ Add Word / PDF</button></div></div>
 <div class="tabs" id="tabs"></div><div id="main"></div></section>
 <iframe name="sgPostFrame" id="sgPostFrame" hidden></iframe>
 </main><script>
@@ -72,79 +68,92 @@ async function loadGithubFile(f){
     docs[f.id]={id:f.id,name:f.name,mimeType:f.type,kind:f.documentType,source:'github',url:f.url,loaded:false,blocks:[],sections:[]};
   }
 }
-async function refresh(){
-  status('Loading GitHub catalogue…');
+async function refreshGithub(){
+  status('Loading GitHub library…');
   const ghFiles=await loadGithubLibrary();
-  status('Checking your Google Drive…');
-  let driveFiles=[],driveError='';
-  try{
-    const r=await jsonp('list');
-    driveFiles=(r.files||[]).map(f=>({...f,source:'drive'}));
-  }catch(e){
-    driveError=e.message||String(e);
-  }
-  files=[...ghFiles,...driveFiles];
-  const validIds=new Set(files.map(f=>f.id));
   for(const f of ghFiles){
     if(f.kind==='excel'){
       const existing=data[f.id];
       if(!existing||existing.version!==f.version){
         const prior=existing||{};
-        try{
-          await loadGithubFile(f);
-          data[f.id].version=f.version;
-          data[f.id].session=prior.session||20;
-          data[f.id].show=prior.show||[];
-          data[f.id].pairs=prior.pairs||[];
-        }catch(err){
-          data[f.id]={id:f.id,name:f.name,source:'github',loadError:err.message,rows:[],session:prior.session||20,show:prior.show||[],pairs:prior.pairs||[]};
-        }
-      }else{
-        data[f.id].url=f.url;
-      }
+        await loadGithubFile(f);
+        data[f.id].version=f.version;
+        data[f.id].session=prior.session||20;
+        data[f.id].show=prior.show||[];
+        data[f.id].pairs=prior.pairs||[];
+      }else data[f.id].url=f.url;
     }else if(!docs[f.id]){
       docs[f.id]={id:f.id,name:f.name,mimeType:f.type,kind:f.documentType,source:'github',url:f.url,loaded:false,blocks:[],sections:[]};
-    }else{
-      docs[f.id].url=f.url;
-    }
+    }else docs[f.id].url=f.url;
   }
-  for(const f of driveFiles){
-    if(f.kind==='excel'){
-      if(!data[f.id]||!data[f.id].dirty){
-        try{
-          const x=await jsonp('read',{fileId:f.id});
-          data[f.id]={id:f.id,name:f.name,rows:x.rows,dirty:false,source:'drive',session:data[f.id]?.session||20,show:data[f.id]?.show||[],pairs:data[f.id]?.pairs||[],loadError:null};
-        }catch(err){
-          data[f.id]={id:f.id,name:f.name,source:'drive',loadError:err.message,rows:[],session:20,show:[],pairs:[]};
+  files=[...ghFiles,...files.filter(f=>f.source==='drive')];
+  const ghIds=new Set(ghFiles.map(f=>f.id));
+  for(const id of Object.keys(data))if(id.startsWith('github:')&&!ghIds.has(id))delete data[id];
+  for(const id of Object.keys(docs))if(id.startsWith('github:')&&!ghIds.has(id))delete docs[id];
+  if(!active||(!data[active]&&!docs[active]))active=files[0]?.id||'';
+  draw();
+  status(ghFiles.length+' GitHub file(s) loaded');
+  return ghFiles.length;
+}
+
+async function syncDrive(){
+  const button=$('syncDrive');
+  if(button){button.disabled=true;button.textContent='Syncing Drive…'}
+  $('driveStatus').textContent='Google Drive: syncing in background…';
+  try{
+    const r=await jsonp('list');
+    const driveFiles=(r.files||[]).map(f=>({...f,source:'drive'}));
+    files=[...files.filter(f=>f.source==='github'),...driveFiles];
+    const validIds=new Set(driveFiles.map(f=>f.id));
+    for(const f of driveFiles){
+      if(f.kind==='excel'){
+        if(!data[f.id]||!data[f.id].dirty){
+          try{
+            const x=await jsonp('read',{fileId:f.id});
+            data[f.id]={id:f.id,name:f.name,rows:x.rows,dirty:false,source:'drive',session:data[f.id]?.session||20,show:data[f.id]?.show||[],pairs:data[f.id]?.pairs||[],loadError:null};
+          }catch(err){
+            data[f.id]={id:f.id,name:f.name,source:'drive',loadError:err.message,rows:[],session:20,show:[],pairs:[]};
+          }
         }
+      }else if(f.kind==='document'&&!docs[f.id]){
+        docs[f.id]={id:f.id,name:f.name,mimeType:f.mimeType,kind:f.documentType,source:'drive',loaded:false,blocks:[],sections:[]};
       }
-    }else if(f.kind==='document'){
-      if(!docs[f.id])docs[f.id]={id:f.id,name:f.name,mimeType:f.mimeType,kind:f.documentType,source:'drive',loaded:false,blocks:[],sections:[]};
     }
-  }
-  for(const id of Object.keys(data))if(!validIds.has(id))delete data[id];
-  for(const id of Object.keys(docs))if(!validIds.has(id))delete docs[id];
-  let sessionError='';
-  if(!driveError){
+    for(const id of Object.keys(data))if(data[id].source==='drive'&&!validIds.has(id))delete data[id];
+    for(const id of Object.keys(docs))if(docs[id].source==='drive'&&!validIds.has(id))delete docs[id];
+
+    let sessionNote='session not restored';
     try{
       const saved=await jsonp('session');
       applyCloudSession(saved.state||{});
-    }catch(e){
-      sessionError=e.message||String(e);
-    }
+      sessionNote='session restored';
+    }catch(_){sessionNote='session unavailable'}
+    if(!active||(!data[active]&&!docs[active]))active=files[0]?.id||'';
+    draw();
+    const failed=Object.values(data).filter(x=>x.loadError).length;
+    $('driveStatus').textContent='Google Drive: connected · '+driveFiles.length+' file(s) · '+sessionNote;
+    status(files.filter(f=>f.source==='github').length+' GitHub + '+driveFiles.length+' Drive file(s) · '+failed+' workbook error(s)');
+    return true;
+  }catch(e){
+    $('driveStatus').textContent='Google Drive: offline or sign-in required. GitHub library remains available.';
+    status('GitHub ready · Drive sync unavailable');
+    return false;
+  }finally{
+    if(button){button.disabled=false;button.textContent='Sync Drive now'}
   }
-  if(!active||(!data[active]&&!docs[active]))active=files[0]?.id||'';
-  $('connect').hidden=true;
-  $('workspace').hidden=false;
-  const failed=Object.values(data).filter(x=>x.loadError).length;
-  let summary=ghFiles.length+' GitHub + '+driveFiles.length+' Drive file(s) · '+failed+' workbook error(s)';
-  if(driveError)summary+=' · Drive unavailable: '+driveError;
-  else if(sessionError)summary+=' · Session restore failed: '+sessionError;
-  else summary+=' · session restored';
-  status(summary);
-  draw();
 }
 
+async function boot(){
+  $('workspace').hidden=false;
+  $('driveStatus').textContent='Google Drive: background sync starting…';
+  try{
+    await refreshGithub();
+  }catch(e){
+    status('GitHub library unavailable: '+e.message);
+    $('main').innerHTML='<div class="panel"><h2>GitHub library could not be loaded</h2><p class="error">'+esc(e.message)+'</p><p class="hint">Check the repository manifest and network connection, then use Refresh GitHub.</p></div>';
+  }
+  syncDrive();
+}
 function draw(){ $('tabs').innerHTML=files.map(f=>`<button class="tab ${f.id===active?'active':''}" data-id="${f.id}">${f.source==='github'?'◆ ':''}${f.kind==='document'?'▤ ':''}${esc(f.name)}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{active=b.dataset.id;mode='learn';learnAt=0;docAt=0;draw();scheduleSessionSave()});if(!active){$('main').innerHTML='<div class="panel">No supported files found. Add files to the GitHub manifest or your configured Google Drive folder.</div>';return}if(docs[active]){documentView(docs[active]);return}const d=data[active];if(!d){$('main').innerHTML='<div class="panel">Select a file.</div>';return}if(d.loadError){$('main').innerHTML=`<div class="panel"><h2>${esc(d.name)}</h2><p class="error">Could not read this workbook: ${esc(d.loadError)}</p><p class="hint">Check Apps Script execution logs for the matching read request. Then click Check for updates.</p></div>`;return}if(!d.rows?.length){$('main').innerHTML='<div class="panel">This workbook has no readable rows.</div>';return}if(!d.show.length)d.show=d.rows[0].map((_,i)=>i);if(!d.pairs.length&&d.rows[0].length>1)d.pairs=[{q:0,a:1}];$('main').innerHTML=`<div class="actions"><button class="btn ${mode==='learn'?'primary':''}" id="learnMode">Learn</button><button class="btn ${mode==='quiz'?'primary':''}" id="quizMode">MCQ practice</button><button class="btn ${mode==='data'?'primary':''}" id="dataMode">Data & settings</button></div><div id="view"></div>`;$('learnMode').onclick=()=>{mode='learn';draw();scheduleSessionSave()};$('quizMode').onclick=()=>{mode='quiz';startQuiz();draw();scheduleSessionSave()};$('dataMode').onclick=()=>{mode='data';draw();scheduleSessionSave()};if(mode==='learn')learn(d);else if(mode==='data')dataView(d);else quizView(d)}
 
 async function documentView(d){
@@ -251,8 +260,8 @@ function dataView(d){
 function readEdits(d){document.querySelectorAll('tbody tr[data-i]').forEach(tr=>{const i=+tr.dataset.i;d.rows[i]=[...tr.querySelectorAll('[data-c]')].map(c=>c.textContent.trim())});d.dirty=true}
 function startQuiz(){const d=data[active];if(!d)return;const p=d.pairs[0]||{q:0,a:1};const pool=d.rows.slice(1).filter(r=>String(r[p.q]||'').trim()&&String(r[p.a]||'').trim());quiz=pool.map(r=>({q:r[p.q],a:r[p.a]})).filter(x=>pool.filter(r=>String(r[p.a])!==String(x.a)).length>=3).sort(()=>Math.random()-.5).slice(0,d.session).map(x=>({...x,opts:[x.a,...[...new Set(pool.map(r=>r[p.a]).filter(a=>a&&a!==x.a))].sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5)}));}
 function quizView(d){if(!quiz?.length){$('view').innerHTML='<div class="panel">Not enough distinct answer values to generate four-option MCQs. Change the mapping or add more records.</div>';return}let i=0,score=0;$('view').innerHTML='<div class="panel" id="quizbox"></div>';const show=()=>{if(i>=quiz.length){$('quizbox').innerHTML=`<h2>Completed</h2><div class="question">${score}/${quiz.length}</div><button class="btn primary" id="retry">Retake</button>`;$('retry').onclick=()=>{startQuiz();quizView(d)};return}const q=quiz[i];$('quizbox').innerHTML=`<div class="muted">Question ${i+1} of ${quiz.length} · Score ${score}</div><div class="question">${esc(q.q)}</div>${q.opts.map(o=>`<button class="option">${esc(o)}</button>`).join('')}<p id="feedback"></p><button class="btn primary" id="next" disabled>Next</button>`;document.querySelectorAll('.option').forEach(b=>b.onclick=()=>{document.querySelectorAll('.option').forEach(x=>x.disabled=true);const ok=b.textContent===String(q.a);if(ok)score++;b.classList.add(ok?'good':'bad');$('feedback').textContent=ok?'Correct':'Correct answer: '+q.a;$('next').disabled=false});$('next').onclick=()=>{i++;show()}};show()}
-$('connectBtn').onclick=()=>connect().catch(e=>$('connectMsg').textContent=e.message);$('refresh').onclick=()=>refresh().catch(e=>alert(e.message));$('docHelp').onclick=()=>alert('Upload a .docx or .pdf into your configured Google Drive folder, then click Check for updates. StudyGrid will discover it automatically.');
+$('refresh').onclick=()=>refreshGithub().catch(e=>{status('GitHub refresh failed: '+e.message);alert(e.message)});$('syncDrive').onclick=()=>syncDrive();$('docHelp').onclick=()=>alert('Upload a .docx or .pdf into your configured Google Drive folder, then click Check for updates. StudyGrid will discover it automatically.');
 $('upload').onclick=async()=>{const input=document.createElement('input');input.type='file';input.accept='.xlsx,.xls,.csv';input.onchange=async()=>{const f=input.files[0];if(!f)return;const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});if(rows.length<2)return alert('Workbook needs a header and at least one data row.');try{const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});const res=await post('create',{name:f.name.replace(/\\.(xls|csv)$/i,'.xlsx'),rows:rows});await refresh();active=res.id;draw()}catch(e){alert(e.message)}};input.click()};
-const saved=localStorage.getItem('sg_endpoint');const configured=DEFAULT_ENDPOINT.includes('PASTE_YOUR_')?'':DEFAULT_ENDPOINT;const remembered=configured||saved;if(remembered){$('endpoint').value=remembered;endpoint=remembered;connect().catch(e=>{$('connectMsg').textContent=e.message;status('Connection error: '+e.message)})}
+endpoint=DEFAULT_ENDPOINT;boot();
 })();
 </script></body></html>
