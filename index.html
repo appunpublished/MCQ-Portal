@@ -24,7 +24,12 @@ const $=id=>document.getElementById(id);let endpoint='',files=[],data={},docs={}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(t){$('status').textContent=t}
 function jsonp(action,params={}){return new Promise((resolve,reject)=>{const cb='sgcb_'+Math.random().toString(36).slice(2);const s=document.createElement('script');const u=new URL(endpoint);u.searchParams.set('action',action);u.searchParams.set('callback',cb);Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));const timer=setTimeout(()=>{cleanup();reject(Error('Drive request timed out. Check Apps Script deployment access.'))},30000);function cleanup(){clearTimeout(timer);delete window[cb];s.remove()}window[cb]=v=>{cleanup();v.ok?resolve(v):reject(Error(v.error||'Drive request failed'))};s.onerror=()=>{cleanup();reject(Error('Could not reach Apps Script.'))};s.src=u.toString();document.body.appendChild(s)})}
-function post(action,payload){return new Promise((resolve,reject)=>{const frame=$('sgPostFrame');const onMessage=e=>{if(e.data?.studygrid){window.removeEventListener('message',onMessage);e.data.result.ok?resolve(e.data.result):reject(Error(e.data.result.error||'Save failed'))}};window.addEventListener('message',onMessage);const f=document.createElement('form');f.method='POST';f.action=endpoint;f.target='sgPostFrame';const a=document.createElement('input');a.name='action';a.value=action;const b=document.createElement('input');b.name='payload';b.value=JSON.stringify(payload);f.append(a,b);document.body.appendChild(f);f.submit();f.remove();setTimeout(()=>{window.removeEventListener('message',onMessage);reject(Error('No response from Apps Script.'))},45000)})}
+function post(action,payload){
+  // Session state is small; use JSONP GET to avoid cross-origin iframe postMessage failures.
+  if(action==='saveSession')return jsonp('saveSession',{state:JSON.stringify(payload.state||{})});
+  // Large workbook writes still use a form POST; Apps Script completes the write even if its iframe response is blocked.
+  return new Promise((resolve,reject)=>{const f=document.createElement('form');f.method='POST';f.action=endpoint;f.target='sgPostFrame';const a=document.createElement('input');a.name='action';a.value=action;const b=document.createElement('input');b.name='payload';b.value=JSON.stringify(payload);f.append(a,b);document.body.appendChild(f);f.submit();f.remove();setTimeout(()=>resolve({ok:true,message:'Request submitted. Refresh to verify the saved file.'}),2500)});
+}
 async function connect(){endpoint=$('endpoint').value.trim();if(!endpoint)throw Error('Paste the Apps Script URL.');localStorage.setItem('sg_endpoint',endpoint);await refresh()}
 function sessionSnapshot(){const datasets={};for(const [id,d] of Object.entries(data))datasets[id]={session:d.session,show:d.show,pairs:d.pairs};return {version:2,active,mode,learnAt,docAt,docView,datasets,updatedAt:new Date().toISOString()}}
 function scheduleSessionSave(){if(!endpoint)return;clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{try{await post('saveSession',{state:sessionSnapshot()});status('Session synced to Google Drive')}catch(e){status('Session sync failed: '+e.message)}},700)}
@@ -48,7 +53,7 @@ async function loadGithubLibrary(){
       kind:['xlsx','xls','csv'].includes(type)?'excel':'document',
       documentType:type==='docx'?'word':type,
       source:'github',
-      url:GITHUB_RAW+String(item.path).split('/').map(encodeURIComponent).join('/')+'?v='+encodeURIComponent(manifest.revision||'1'),
+      url:GITHUB_RAW+String(item.path).split('/').map(encodeURIComponent).join('/'),
       version:String(manifest.revision||'1')
     });
   }
@@ -102,11 +107,15 @@ async function refresh(){
   for(const f of driveFiles){
     if(f.kind==='excel'){
       if(!data[f.id]||!data[f.id].dirty){
-        const x=await jsonp('read',{fileId:f.id});
-        data[f.id]={id:f.id,name:f.name,rows:x.rows,dirty:false,source:'drive',session:data[f.id]?.session||20,show:data[f.id]?.show||[],pairs:data[f.id]?.pairs||[]};
+        try{
+          const x=await jsonp('read',{fileId:f.id});
+          data[f.id]={id:f.id,name:f.name,rows:x.rows,dirty:false,source:'drive',session:data[f.id]?.session||20,show:data[f.id]?.show||[],pairs:data[f.id]?.pairs||[],loadError:null};
+        }catch(err){
+          data[f.id]={id:f.id,name:f.name,source:'drive',loadError:err.message,rows:[],session:20,show:[],pairs:[]};
+        }
       }
-    }else if(f.kind==='document'&&!docs[f.id]){
-      docs[f.id]={id:f.id,name:f.name,mimeType:f.mimeType,kind:f.documentType,source:'drive',loaded:false,blocks:[],sections:[]};
+    }else if(f.kind==='document'){
+      if(!docs[f.id])docs[f.id]={id:f.id,name:f.name,mimeType:f.mimeType,kind:f.documentType,source:'drive',loaded:false,blocks:[],sections:[]};
     }
   }
   for(const id of Object.keys(data))if(!validIds.has(id))delete data[id];
@@ -116,11 +125,11 @@ async function refresh(){
   if(!active||(!data[active]&&!docs[active]))active=files[0]?.id||'';
   $('connect').hidden=true;
   $('workspace').hidden=false;
-  status(ghFiles.length+' GitHub + '+driveFiles.length+' Drive file(s) · session restored');
+  const failed=Object.values(data).filter(x=>x.loadError).length;status(ghFiles.length+' GitHub + '+driveFiles.length+' Drive file(s) · '+failed+' workbook error(s) · session restored');
   draw();
 }
 
-function draw(){ $('tabs').innerHTML=files.map(f=>`<button class="tab ${f.id===active?'active':''}" data-id="${f.id}">${f.source==='github'?'◆ ':''}${f.kind==='document'?'▤ ':''}${esc(f.name)}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{active=b.dataset.id;mode='learn';learnAt=0;docAt=0;draw();scheduleSessionSave()});if(!active){$('main').innerHTML='<div class="panel">No supported files found. Add files to the GitHub manifest or your configured Google Drive folder.</div>';return}if(docs[active]){documentView(docs[active]);return}const d=data[active];if(!d){$('main').innerHTML='<div class="panel">Select a file.</div>';return}if(!d.show.length)d.show=d.rows[0].map((_,i)=>i);if(!d.pairs.length&&d.rows[0].length>1)d.pairs=[{q:0,a:1}];$('main').innerHTML=`<div class="actions"><button class="btn ${mode==='learn'?'primary':''}" id="learnMode">Learn</button><button class="btn ${mode==='quiz'?'primary':''}" id="quizMode">MCQ practice</button><button class="btn ${mode==='data'?'primary':''}" id="dataMode">Data & settings</button></div><div id="view"></div>`;$('learnMode').onclick=()=>{mode='learn';draw();scheduleSessionSave()};$('quizMode').onclick=()=>{mode='quiz';startQuiz();draw();scheduleSessionSave()};$('dataMode').onclick=()=>{mode='data';draw();scheduleSessionSave()};if(mode==='learn')learn(d);else if(mode==='data')dataView(d);else quizView(d)}
+function draw(){ $('tabs').innerHTML=files.map(f=>`<button class="tab ${f.id===active?'active':''}" data-id="${f.id}">${f.source==='github'?'◆ ':''}${f.kind==='document'?'▤ ':''}${esc(f.name)}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{active=b.dataset.id;mode='learn';learnAt=0;docAt=0;draw();scheduleSessionSave()});if(!active){$('main').innerHTML='<div class="panel">No supported files found. Add files to the GitHub manifest or your configured Google Drive folder.</div>';return}if(docs[active]){documentView(docs[active]);return}const d=data[active];if(!d){$('main').innerHTML='<div class="panel">Select a file.</div>';return}if(d.loadError){$('main').innerHTML=`<div class="panel"><h2>${esc(d.name)}</h2><p class="error">Could not read this workbook: ${esc(d.loadError)}</p><p class="hint">Check Apps Script execution logs for the matching read request. Then click Check for updates.</p></div>`;return}if(!d.rows?.length){$('main').innerHTML='<div class="panel">This workbook has no readable rows.</div>';return}if(!d.show.length)d.show=d.rows[0].map((_,i)=>i);if(!d.pairs.length&&d.rows[0].length>1)d.pairs=[{q:0,a:1}];$('main').innerHTML=`<div class="actions"><button class="btn ${mode==='learn'?'primary':''}" id="learnMode">Learn</button><button class="btn ${mode==='quiz'?'primary':''}" id="quizMode">MCQ practice</button><button class="btn ${mode==='data'?'primary':''}" id="dataMode">Data & settings</button></div><div id="view"></div>`;$('learnMode').onclick=()=>{mode='learn';draw();scheduleSessionSave()};$('quizMode').onclick=()=>{mode='quiz';startQuiz();draw();scheduleSessionSave()};$('dataMode').onclick=()=>{mode='data';draw();scheduleSessionSave()};if(mode==='learn')learn(d);else if(mode==='data')dataView(d);else quizView(d)}
 
 async function documentView(d){
   $('main').innerHTML=`<div class="panel"><div class="actions"><div><h2>${esc(d.name)}</h2><p class="muted">${d.kind==='pdf'?'PDF document':'Word document'} · ${d.source==='github'?'GitHub source · read-only':'Google Drive source'}</p></div><div class="actions"><button class="btn ${docView==='structured'?'primary':''}" id="structuredBtn">Structured learning</button><button class="btn ${docView==='original'?'primary':''}" id="originalBtn">Original document</button></div></div><div id="docContent" class="hint">${d.loaded?'':'Extracting document content…'}</div></div>`;
@@ -142,7 +151,7 @@ async function documentView(d){
       else x=await jsonp('readDocument',{fileId:d.id});
       d.blocks=x.blocks||[];d.sections=x.sections||[];d.loaded=true;draw();
     }catch(e){
-      $('docContent').innerHTML=`<p class="error">Could not extract this document: ${esc(e.message)}</p><p class="hint">The original file remains available. Scanned PDFs may require OCR.</p>`;
+      $('docContent').innerHTML=`<p class="error">Could not extract this document: ${esc(e.message)}</p><p class="hint">Open Original document to verify the source file. Check Apps Script Executions for the readDocument request. Scanned PDFs may require OCR.</p><button class="btn" id="retryDoc">Retry extraction</button>`;$('retryDoc').onclick=()=>{d.loaded=false;documentView(d)};
     }
     return;
   }
@@ -226,7 +235,7 @@ function dataView(d){
 function readEdits(d){document.querySelectorAll('tbody tr[data-i]').forEach(tr=>{const i=+tr.dataset.i;d.rows[i]=[...tr.querySelectorAll('[data-c]')].map(c=>c.textContent.trim())});d.dirty=true}
 function startQuiz(){const d=data[active];if(!d)return;const p=d.pairs[0]||{q:0,a:1};const pool=d.rows.slice(1).filter(r=>String(r[p.q]||'').trim()&&String(r[p.a]||'').trim());quiz=pool.map(r=>({q:r[p.q],a:r[p.a]})).filter(x=>pool.filter(r=>String(r[p.a])!==String(x.a)).length>=3).sort(()=>Math.random()-.5).slice(0,d.session).map(x=>({...x,opts:[x.a,...[...new Set(pool.map(r=>r[p.a]).filter(a=>a&&a!==x.a))].sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5)}));}
 function quizView(d){if(!quiz?.length){$('view').innerHTML='<div class="panel">Not enough distinct answer values to generate four-option MCQs. Change the mapping or add more records.</div>';return}let i=0,score=0;$('view').innerHTML='<div class="panel" id="quizbox"></div>';const show=()=>{if(i>=quiz.length){$('quizbox').innerHTML=`<h2>Completed</h2><div class="question">${score}/${quiz.length}</div><button class="btn primary" id="retry">Retake</button>`;$('retry').onclick=()=>{startQuiz();quizView(d)};return}const q=quiz[i];$('quizbox').innerHTML=`<div class="muted">Question ${i+1} of ${quiz.length} · Score ${score}</div><div class="question">${esc(q.q)}</div>${q.opts.map(o=>`<button class="option">${esc(o)}</button>`).join('')}<p id="feedback"></p><button class="btn primary" id="next" disabled>Next</button>`;document.querySelectorAll('.option').forEach(b=>b.onclick=()=>{document.querySelectorAll('.option').forEach(x=>x.disabled=true);const ok=b.textContent===String(q.a);if(ok)score++;b.classList.add(ok?'good':'bad');$('feedback').textContent=ok?'Correct':'Correct answer: '+q.a;$('next').disabled=false});$('next').onclick=()=>{i++;show()}};show()}
-$('connectBtn').onclick=()=>connect().catch(e=>$('connectMsg').textContent=e.message);$('refresh').onclick=()=>refresh().catch(e=>alert(e.message));$('docHelp').onclick=()=>alert('To add a Word or PDF file: upload the .docx or .pdf directly into your configured Google Drive folder, then click Refresh folder. StudyGrid will discover it automatically.');
+$('connectBtn').onclick=()=>connect().catch(e=>$('connectMsg').textContent=e.message);$('refresh').onclick=()=>refresh().catch(e=>alert(e.message));$('docHelp').onclick=()=>alert('Upload a .docx or .pdf into your configured Google Drive folder, then click Check for updates. StudyGrid will discover it automatically.');
 $('upload').onclick=async()=>{const input=document.createElement('input');input.type='file';input.accept='.xlsx,.xls,.csv';input.onchange=async()=>{const f=input.files[0];if(!f)return;const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});if(rows.length<2)return alert('Workbook needs a header and at least one data row.');try{const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});const res=await post('create',{name:f.name.replace(/\\.(xls|csv)$/i,'.xlsx'),rows:rows});await refresh();active=res.id;draw()}catch(e){alert(e.message)}};input.click()};
 const saved=localStorage.getItem('sg_endpoint');const configured=DEFAULT_ENDPOINT.includes('PASTE_YOUR_')?'':DEFAULT_ENDPOINT;const remembered=saved||configured;if(remembered){$('endpoint').value=remembered;if(configured&&!saved)connect().catch(e=>{$('connectMsg').textContent=e.message})}
 })();
