@@ -74,14 +74,19 @@ async function loadGithubFile(f){
 }
 async function refresh(){
   status('Loading GitHub catalogue…');
-  const ghFiles=await loadGithubLibrary();
+  let ghFiles=[];
+  try{
+    ghFiles=await loadGithubLibrary();
+  }catch(e){
+    throw Error('GitHub catalogue failed: '+e.message);
+  }
   status('Checking your Google Drive…');
-  let driveFiles=[];
+  let driveFiles=[],driveError='';
   try{
     const r=await jsonp('list');
     driveFiles=(r.files||[]).map(f=>({...f,source:'drive'}));
   }catch(e){
-    throw Error('GitHub library loaded, but Google Drive connection failed: '+e.message);
+    driveError=e.message||String(e);
   }
   files=[...ghFiles,...driveFiles];
   const validIds=new Set(files.map(f=>f.id));
@@ -90,11 +95,15 @@ async function refresh(){
       const existing=data[f.id];
       if(!existing||existing.version!==f.version){
         const prior=existing||{};
-        await loadGithubFile(f);
-        data[f.id].version=f.version;
-        data[f.id].session=prior.session||20;
-        data[f.id].show=prior.show||[];
-        data[f.id].pairs=prior.pairs||[];
+        try{
+          await loadGithubFile(f);
+          data[f.id].version=f.version;
+          data[f.id].session=prior.session||20;
+          data[f.id].show=prior.show||[];
+          data[f.id].pairs=prior.pairs||[];
+        }catch(err){
+          data[f.id]={id:f.id,name:f.name,source:'github',loadError:err.message,rows:[],session:prior.session||20,show:prior.show||[],pairs:prior.pairs||[]};
+        }
       }else{
         data[f.id].url=f.url;
       }
@@ -120,12 +129,26 @@ async function refresh(){
   }
   for(const id of Object.keys(data))if(!validIds.has(id))delete data[id];
   for(const id of Object.keys(docs))if(!validIds.has(id))delete docs[id];
-  const saved=await jsonp('session');
-  applyCloudSession(saved.state||{});
+
+  // Session restoration is best-effort. A session endpoint failure must not hide loaded datasets.
+  let sessionError='';
+  if(endpoint){
+    try{
+      const saved=await jsonp('session');
+      applyCloudSession(saved.state||{});
+    }catch(e){
+      sessionError=e.message||String(e);
+    }
+  }
   if(!active||(!data[active]&&!docs[active]))active=files[0]?.id||'';
   $('connect').hidden=true;
   $('workspace').hidden=false;
-  const failed=Object.values(data).filter(x=>x.loadError).length;status(ghFiles.length+' GitHub + '+driveFiles.length+' Drive file(s) · '+failed+' workbook error(s) · session restored');
+  const failed=Object.values(data).filter(x=>x.loadError).length;
+  let summary=ghFiles.length+' GitHub + '+driveFiles.length+' Drive file(s) · '+failed+' workbook error(s)';
+  if(driveError)summary+=' · Drive unavailable: '+driveError;
+  else if(sessionError)summary+=' · Session restore failed: '+sessionError;
+  else summary+=' · session restored';
+  status(summary);
   draw();
 }
 
@@ -237,6 +260,6 @@ function startQuiz(){const d=data[active];if(!d)return;const p=d.pairs[0]||{q:0,
 function quizView(d){if(!quiz?.length){$('view').innerHTML='<div class="panel">Not enough distinct answer values to generate four-option MCQs. Change the mapping or add more records.</div>';return}let i=0,score=0;$('view').innerHTML='<div class="panel" id="quizbox"></div>';const show=()=>{if(i>=quiz.length){$('quizbox').innerHTML=`<h2>Completed</h2><div class="question">${score}/${quiz.length}</div><button class="btn primary" id="retry">Retake</button>`;$('retry').onclick=()=>{startQuiz();quizView(d)};return}const q=quiz[i];$('quizbox').innerHTML=`<div class="muted">Question ${i+1} of ${quiz.length} · Score ${score}</div><div class="question">${esc(q.q)}</div>${q.opts.map(o=>`<button class="option">${esc(o)}</button>`).join('')}<p id="feedback"></p><button class="btn primary" id="next" disabled>Next</button>`;document.querySelectorAll('.option').forEach(b=>b.onclick=()=>{document.querySelectorAll('.option').forEach(x=>x.disabled=true);const ok=b.textContent===String(q.a);if(ok)score++;b.classList.add(ok?'good':'bad');$('feedback').textContent=ok?'Correct':'Correct answer: '+q.a;$('next').disabled=false});$('next').onclick=()=>{i++;show()}};show()}
 $('connectBtn').onclick=()=>connect().catch(e=>$('connectMsg').textContent=e.message);$('refresh').onclick=()=>refresh().catch(e=>alert(e.message));$('docHelp').onclick=()=>alert('Upload a .docx or .pdf into your configured Google Drive folder, then click Check for updates. StudyGrid will discover it automatically.');
 $('upload').onclick=async()=>{const input=document.createElement('input');input.type='file';input.accept='.xlsx,.xls,.csv';input.onchange=async()=>{const f=input.files[0];if(!f)return;const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});if(rows.length<2)return alert('Workbook needs a header and at least one data row.');try{const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});const res=await post('create',{name:f.name.replace(/\\.(xls|csv)$/i,'.xlsx'),rows:rows});await refresh();active=res.id;draw()}catch(e){alert(e.message)}};input.click()};
-const saved=localStorage.getItem('sg_endpoint');const configured=DEFAULT_ENDPOINT.includes('PASTE_YOUR_')?'':DEFAULT_ENDPOINT;const remembered=saved||configured;if(remembered){$('endpoint').value=remembered;if(configured&&!saved)connect().catch(e=>{$('connectMsg').textContent=e.message})}
+const saved=localStorage.getItem('sg_endpoint');const configured=DEFAULT_ENDPOINT.includes('PASTE_YOUR_')?'':DEFAULT_ENDPOINT;const remembered=configured||saved;if(remembered){$('endpoint').value=remembered;connect().catch(e=>{$('connectMsg').textContent='Connection failed: '+e.message;status('Connection failed: '+e.message)})}
 })();
 </script></body></html>
